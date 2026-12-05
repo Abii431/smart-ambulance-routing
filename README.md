@@ -7,7 +7,7 @@ Proyek Ujian Akhir Semester (UAS) Mata Kuliah **Kecerdasan Buatan** (Fakultas Il
 - **Empat Algoritma Pencarian (`pathfinder.py`):** A* (`f = g + h`), Dijkstra (`f = g`), Greedy Best-First Search (`f = h`), dan Breadth-First Search (FIFO tanpa membaca bobot medan).
 - **Tiga Heuristik & Detektor Admisibilitas:** Manhattan (L1), Euclidean (L2), dan Octile (8-arah), lengkap dengan peringatan otomatis jika Manhattan dipakai pada mode gerak diagonal.
 - **Lingkungan Gudang Berbobot & Aturan No Corner-Cutting:** Lorong normal (`1.0`), zona padat (`3.0`), zona bongkar muat (`5.0`), dan rak/dinding (`wall`), dengan aturan gerak 8-arah yang melarang pemotongan sudut rak.
-- **Antarmuka Desktop Tkinter Orisinal (`app_gui.py`):** Header navigasi 3 tampilan (*Peta & Simulasi*, *Komparasi & Grafik*, *Panduan*), palet kuas editor grid, animasi langkah demi langkah (*Jeda* & *Langkah +1*), rute garis kontinu berwarna oranye, inspektor sel (`g`, `h`, `f`, *parent*), kartu KPI, tabel jejak inferensi, serta grafik batang komparasi pada Canvas + ekspor CSV.
+- **Antarmuka Desktop Tkinter Orisinal (`app_gui.py`):** Gaya *native* `ttk` 3 tab (*Simulasi Gudang*, *Perbandingan Algoritma*, *Panduan & Info*), panel kontrol atas, kuas editor grid & log hasil `g/h/f` di kiri, kanvas rute kontinu berwarna oranye & inspektor sel di kanan, animasi langkah (*Jeda* & *+1*), tabel perbandingan 4 algoritma & 3 heuristik, serta ekspor CSV.
 
 ## Struktur Direktori
 
