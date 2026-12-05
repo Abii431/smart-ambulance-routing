@@ -1,61 +1,51 @@
-# Simulasi Navigasi Robot Gudang Logistik
+# Simulasi Rute Evakuasi Gedung Kampus saat Gempa
 
-Proyek Ujian Akhir Semester (UAS) Mata Kuliah **Kecerdasan Buatan** (Fakultas Ilmu Komputer, Universitas Pamulang) untuk **Kategori B: Intelligent Search**. Aplikasi web berbasis Python Flask dan HTML5 Canvas ini memodelkan pencarian jalur robot pengangkut otomatis (*Automated Guided Vehicle*) pada gudang grid 2D berbobot berukuran 10x10 hingga 25x25.
+Proyek Ujian Akhir Semester (UAS) Mata Kuliah **Kecerdasan Buatan** (Fakultas Ilmu Komputer, Universitas Pamulang) pada **Kategori B: Intelligent Search**. Aplikasi Python berbasis **Tkinter** dan antarmuka teks (**CLI**) ini memodelkan pencarian rute evakuasi teraman dari posisi pengguna menuju salah satu pintu keluar aktif pada denah gedung kampus 20 x 20.
 
-## Fitur Utama
+> Catatan: Aplikasi ini merupakan prototipe akademik untuk simulasi algoritma pencarian jalur, bukan pengganti prosedur evakuasi resmi.
 
-- **Empat Algoritma Pencarian (`search_ai.py`):** A* (`f = g + h`), Dijkstra (`f = g`), Greedy Best-First Search (`f = h`), dan Breadth-First Search (FIFO tanpa bobot).
-- **Tiga Heuristik & Pemeriksaan Admisibilitas:** Manhattan (L1), Euclidean (L2), dan Octile (8-arah), lengkap dengan peringatan otomatis jika Manhattan dipakai pada mode diagonal.
-- **Lingkungan Gudang Berbobot:** Lorong normal (`1.0`), zona padat (`3.0`), zona bongkar muat (`5.0`), dan rak/dinding (`wall`), dengan aturan *no corner-cutting* pada langkah diagonal.
-- **Antarmuka Web Interaktif (`templates/index.html`, `static/`):** Editor grid klik-seret, pemutar animasi ekspansi simpul (*Jeda*, *Langkah +1*, slider kecepatan), Inspektor Sel (`g`, `h`, `f`, *parent*), serta tab **Perbandingan** untuk mengevaluasi keempat algoritma dan tiga heuristik sekaligus.
+## Cara Menjalankan
 
-## Struktur Direktori
-
-```text
-.
-├── data/
-│   └── scenarios.json                         # 6 skenario uji (TC-01 s.d. TC-06)
-├── static/
-│   ├── script.js                              # Logika kanvas interaktif & fetch API
-│   └── style.css                              # Tata letak dan gaya antarmuka web
-├── templates/
-│   └── index.html                             # Halaman utama (Simulasi, Perbandingan, Panduan)
-├── app.py                                     # Server Flask dan endpoint REST API
-├── search_ai.py                               # Modul inti algoritma pencarian & validasi
-├── test_scenarios.py                          # Suite unittest TC-01 s.d. TC-07 & API
-├── requirements.txt                           # Dependensi Python (Flask>=3.0.0)
-├── UAS_AI_241011401683_MuhamadFebriSetiawan.pdf
-└── README.md
-```
-
-## Cara Menjalankan Aplikasi
-
-1. Buat dan aktifkan *virtual environment* Python, lalu pasang dependensi:
-   ```powershell
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   ```
-2. Jalankan server Flask:
-   ```powershell
-   .\.venv\Scripts\python.exe app.py
-   ```
-3. Buka browser ke `http://127.0.0.1:5000`.
-
-## Pengujian Otomatis
-
-Jalankan seluruh pengujian skenario **TC-01 s.d. TC-07** serta endpoint web dengan perintah:
+Membutuhkan Python 3.9+ tanpa instalasi pustaka eksternal (`tkinter` sudah termasuk bawaan Python standar).
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest test_scenarios.py -v
+python main.py                                   # menjalankan antarmuka grafis Tkinter
+python main.py --cli                             # menjalankan perbandingan di terminal (CLI)
+python main.py --cli --quake 10 --seed 7 --row 2 --col 2
+python run_pengujian.py                          # mengekspor tabel 7 skenario ke hasil_pengujian/
+python -m unittest test_scenarios.py -v          # menjalankan unit test otomatis
 ```
 
-| Skenario | Ukuran & Mode | A* (Biaya / Simpul) | Dijkstra (Biaya / Simpul) | Greedy (Biaya / Simpul) | BFS (Biaya / Simpul) | Ringkasan |
-|---|---|---|---|---|---|---|
-| TC-01 Gudang Standar | 15x15 (4-arah) | `28.00` / `113` | `28.00` / `185` | `40.00` / `25` | `40.00` / `183` | A* optimal, hemat 38.92% simpul dibanding Dijkstra |
-| TC-02 Medan Berbobot | 15x15 (4-arah) | `18.00` / `26` | `18.00` / `145` | `48.00` / `13` | `48.00` / `112` | A* menghindari zona `5.0`, hemat 82.07% simpul |
-| TC-03 Jebakan Cekung | 15x15 (4-arah) | `20.00` / `67` | `20.00` / `198` | `40.00` / `20` | `40.00` / `169` | Greedy terjebak arah Goal dan masuk zona mahal |
-| TC-04 Hub Diagonal | 15x15 (8-arah) | `20.49` / `62` | `20.49` / `203` | `26.49` / `29` | `20.49` / `205` | Octile optimal dan bebas *corner-cutting* |
-| TC-05 Zona Terblokir | 12x12 (4-arah) | `N/A` / `110` | `N/A` / `110` | `N/A` / `110` | `N/A` / `110` | Keempat algoritma mendeteksi rute tertutup |
-| TC-06 Gudang Besar | 20x20 (4-arah) | `34.00` / `39` | `34.00` / `308` | `42.00` / `35` | `42.00` / `313` | A* hemat 87.34% simpul dibanding Dijkstra (`< 1 ms`) |
-| TC-07 Validasi Input | API `/api/solve` | HTTP `400` (5 kasus) | - | - | - | Menolak grid `8x8`/`30x30`, Start di dinding, `Start==Goal`, algo invalid |
+*(Pada sistem Linux tanpa Tkinter terpasang: `sudo apt install python3-tk`.)*
+
+## Struktur Berkas
+
+| Berkas / Folder | Peran |
+|---|---|
+| `main.py` | Titik masuk aplikasi (mode GUI Tkinter dan `--cli`) |
+| `grid.py` | Model denah grid 20x20, bobot risiko sel, 5 pintu keluar, validasi, dan simulasi gempa |
+| `algorithms.py` | Modul inti AI: BFS, DFS, UCS (Dijkstra), Greedy BFS, dan A* multi-goal |
+| `evaluator.py` | Pembanding 7 konfigurasi algoritma, penjelasan hasil rute, dan ekspor CSV |
+| `scenarios.py` | 7 skenario uji terstruktur dengan pembanding independen Bellman-Ford |
+| `gui.py` | Antarmuka desktop Tkinter (Beranda, Simulasi + Inspektor Sel, Perbandingan) |
+| `run_pengujian.py` | Eksekutor ekspor bukti pengujian ke `hasil_pengujian/` (CSV & Markdown) |
+| `test_scenarios.py` | Suite `unittest` untuk skenario dan optimalitas algoritma |
+| `UAS_AI_241011401683_MuhamadFebriSetiawan.pdf` | Laporan akhir proyek UAS |
+
+## Formulasi Masalah Pencarian
+
+- **State:** Koordinat `(baris, kolom)` pada denah 20 x 20.
+- **Aksi:** Pergerakan 4 arah (atas, kanan, bawah, kiri) ke sel yang dapat dilalui.
+- **Goal (Multi-Goal):** Mencapai salah satu dari 5 pintu keluar (`E`) yang masih terbuka.
+- **Biaya Masuk Sel:** Lantai normal = `1`, area padat = `3`, area rawan retak = `5`; dinding (`#`) dan reruntuhan (`X`) tidak dapat dilalui.
+- **Heuristik Multi-Goal `h(n)`:** Jarak minimum ke seluruh pintu keluar aktif memakai Manhattan (`|dr| + |dc|`), Euclidean (`sqrt(dr^2 + dc^2)`), atau Chebyshev (`max(|dr|, |dc|)`), yang ketiganya bersifat *admissible* pada gerak 4 arah.
+
+## Ringkasan 7 Skenario Pengujian
+
+1. **S1 - Denah normal tanpa hambatan:** A* dan UCS mencapai biaya minimum sama dengan acuan Bellman-Ford, dengan A* mengembangkan simpul lebih sedikit.
+2. **S2 - Koridor tertutup reruntuhan:** Reruntuhan di `(8, 1)` otomatis dihindari dan rute dialihkan ke jalur alternatif.
+3. **S3 - Pintu keluar terdekat tertutup:** Penutupan pintu `(0, 9)` mengalihkan rute otomatis menuju pintu keluar aktif lain.
+4. **S4 - Semua pintu keluar tertutup:** Ketujuh konfigurasi melaporkan tidak ada rute tanpa crash maupun *infinite loop*.
+5. **S5 - Rute terpendek vs termurah:** Pada grid 10 x 10 berisi 6 sel rawan retak (biaya 5), BFS memilih jalur lurus pendek berbiaya tinggi, sedangkan A* dan UCS memutar dengan biaya minimum.
+6. **S6 - Perbandingan heuristik A\*:** Manhattan, Euclidean, dan Chebyshev semuanya optimal dan mempersempit ekspansi simpul dibanding UCS.
+7. **S7 - Validasi masukan titik awal:** Koordinat dinding, luar grid, non-angka, dan titik pintu keluar ditolak dengan `GridError`.
