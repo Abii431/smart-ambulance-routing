@@ -19,7 +19,6 @@ Proyek Ujian Akhir Semester (UAS) Mata Kuliah **Kecerdasan Buatan** (Fakultas Il
 ├── peta_kota.json                               # 6 skenario uji jalan kota (TC-01 s.d. TC-06)
 ├── test_pathfinder.py                           # Suite unittest TC-01 s.d. TC-07 & ekspor CSV
 ├── requirements.txt                             # Tanpa paket eksternal (Python 3.10+ & Tkinter)
-├── UAS_AI_241011401683_MuhamadFebriSetiawan.pdf # Laporan akhir proyek UAS
 └── README.md
 ```
 
