@@ -1,23 +1,23 @@
-"""Titik masuk Navigator Robot Gudang Logistik (GUI Tkinter atau mode uji CLI)."""
+"""Titik masuk Perencanaan Rute Ambulans Darurat Kota (GUI Tkinter atau --uji CLI)."""
 
 from __future__ import annotations
 
 import argparse
 
-from pathfinder import WarehouseGrid, compare_algorithms, load_scenarios
+from pathfinder import CityGrid, compare_algorithms, load_scenarios
 
 
 def run_cli_benchmark() -> None:
-    """Menampilkan ringkasan perbandingan 4 algoritma pada seluruh skenario uji."""
+    """Menampilkan ringkasan perbandingan 4 algoritma pada seluruh skenario kota."""
     scenarios = load_scenarios()
     header = f"{'Skenario':<38} | {'Mode':<6} | {'A* (B/S)':<12} | {'Dijkstra (B/S)':<14} | {'Greedy (B/S)':<13} | {'BFS (B/S)':<12}"
     print(header)
     print("-" * len(header))
 
     for sc in scenarios:
-        diag = sc["id"] == "tc04_diagonal_hub"
+        diag = sc["id"] == "tc04_simpang_diagonal"
         heur = "octile" if diag else "manhattan"
-        grid = WarehouseGrid(sc["rows"], sc["cols"], sc["cells"], tuple(sc["start"]), tuple(sc["goal"]))
+        grid = CityGrid(sc["rows"], sc["cols"], sc["cells"], tuple(sc["start"]), tuple(sc["goal"]))
         cmp = compare_algorithms(grid, heuristic=heur, allow_diagonal=diag)
         by_algo = {row["algorithm"]: row for row in cmp["algorithms"]}
 
@@ -31,7 +31,7 @@ def run_cli_benchmark() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Navigator Robot Gudang Logistik (AGV) - Intelligent Search")
+    parser = argparse.ArgumentParser(description="Perencanaan Rute Ambulans Darurat Kota - Intelligent Search")
     parser.add_argument("--uji", action="store_true", help="Tampilkan ringkasan perbandingan skenario di terminal")
     args = parser.parse_args()
 

@@ -1,4 +1,4 @@
-"""Antarmuka desktop Tkinter sederhana bergaya native ttk untuk Navigator Robot Gudang (AGV)."""
+"""Antarmuka desktop Tkinter native ttk untuk Perencanaan Rute Ambulans Darurat Kota."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pathfinder import (
     compare_algorithms,
     compare_heuristics,
     export_comparison_csv,
-    generate_random_warehouse,
+    generate_random_city,
     load_scenarios,
     run_search,
     validate_grid_config,
@@ -32,32 +32,32 @@ ALGO_OPTIONS = [
 HEUR_OPTIONS = ["manhattan", "euclidean", "octile"]
 
 BRUSH_ITEMS = [
-    ("wall", "Rak / Dinding"),
-    ("empty", "Lorong Normal (1)"),
-    ("busy", "Zona Padat (3)"),
-    ("slow", "Bongkar Muat (5)"),
-    ("start", "Titik Asal (A)"),
-    ("goal", "Titik Tujuan (T)"),
+    ("blocked", "Blokir Jalan"),
+    ("road", "Jalan Lancar (1)"),
+    ("traffic", "Macet Sedang (3)"),
+    ("flood", "Macet Parah (5)"),
+    ("start", "Titik Ambulans (A)"),
+    ("goal", "IGD RS (H)"),
 ]
 
 LEGEND_ITEMS = [
-    ("#16a34a", "Asal (A)"),
-    ("#2563eb", "Tujuan (T)"),
-    ("#ffffff", "Lorong (1)"),
-    ("#fde68a", "Padat (3)"),
-    ("#fecaca", "Bongkar (5)"),
-    ("#334155", "Rak"),
-    ("#dbeafe", "Dieksplorasi"),
-    ("#ea580c", "Rute AGV"),
+    ("#dc2626", "Ambulans (A)"),
+    ("#059669", "IGD RS (H)"),
+    ("#ffffff", "Lancar (1)"),
+    ("#fde68a", "Macet (3)"),
+    ("#fecaca", "Parah (5)"),
+    ("#334155", "Blokir"),
+    ("#e0f2fe", "Dieksplorasi"),
+    ("#1d4ed8", "Rute"),
 ]
 
 
-class WarehouseApp:
-    """Aplikasi Tkinter 3-tab bergaya native ttk untuk simulasi rute AGV gudang."""
+class AmbulanceApp:
+    """Aplikasi Tkinter 3-tab bergaya native ttk untuk simulasi rute ambulans kota."""
 
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        root.title("Navigator Robot Gudang Logistik (AGV) - Intelligent Search")
+        root.title("Perencanaan Rute Ambulans Darurat Kota - Intelligent Search")
         root.geometry("1260x860")
         root.minsize(1160, 780)
 
@@ -85,7 +85,7 @@ class WarehouseApp:
         self.is_paused = False
         self.anim_job: str | None = None
 
-        self.cell_px = 26
+        self.cell_px = 24
         self.pad_px = 18
 
         self.notebook = ttk.Notebook(root)
@@ -95,11 +95,11 @@ class WarehouseApp:
         self.tab_cmp = ttk.Frame(self.notebook, padding=8)
         self.tab_guide = ttk.Frame(self.notebook, padding=8)
 
-        self.notebook.add(self.tab_sim, text="Simulasi Gudang")
+        self.notebook.add(self.tab_sim, text="Simulasi Rute")
         self.notebook.add(self.tab_cmp, text="Perbandingan Algoritma")
         self.notebook.add(self.tab_guide, text="Panduan & Info")
 
-        self.var_status_bar = tk.StringVar(value="Siap menjalankan simulasi.")
+        self.var_status_bar = tk.StringVar(value="Siap menjalankan pencarian rute ambulans.")
         status_bar = ttk.Label(root, textvariable=self.var_status_bar, relief="sunken", anchor="w", padding=(8, 3))
         status_bar.pack(fill="x", padx=6, pady=(0, 6))
 
@@ -117,7 +117,7 @@ class WarehouseApp:
 
     # ============================================================== TAB 1: SIMULASI
     def _build_sim_tab(self) -> None:
-        top = ttk.LabelFrame(self.tab_sim, text="Pengaturan Skenario & Pencarian", padding=6)
+        top = ttk.LabelFrame(self.tab_sim, text="Pengaturan Peta Kota & Pencarian Rute", padding=6)
         top.pack(fill="x", pady=(0, 8))
 
         row1 = ttk.Frame(top)
@@ -193,14 +193,14 @@ class WarehouseApp:
         body.pack(fill="both", expand=True)
 
         # Panel Kiri: Kuas Editor + Log Hasil/Penjelasan/Trace g,h,f
-        left_panel = ttk.Frame(body, width=385)
+        left_panel = ttk.Frame(body, width=400)
         left_panel.pack(side="left", fill="y", padx=(0, 8))
         left_panel.pack_propagate(False)
 
-        brush_box = ttk.LabelFrame(left_panel, text="Kuas Edit Peta (Klik atau Seret di Kanvas)", padding=6)
+        brush_box = ttk.LabelFrame(left_panel, text="Kuas Edit Peta Jalan (Klik atau Seret di Kanvas)", padding=6)
         brush_box.pack(fill="x", pady=(0, 8))
         brush_box.columnconfigure((0, 1), weight=1)
-        self.var_brush = tk.StringVar(value="wall")
+        self.var_brush = tk.StringVar(value="blocked")
         for idx, (bkey, blabel) in enumerate(BRUSH_ITEMS):
             ttk.Radiobutton(
                 brush_box,
@@ -217,7 +217,7 @@ class WarehouseApp:
         right_panel = ttk.Frame(body)
         right_panel.pack(side="left", fill="both", expand=True)
 
-        self.lbl_sc_title = ttk.Label(right_panel, text="Peta Gudang", font=("TkDefaultFont", 10, "bold"))
+        self.lbl_sc_title = ttk.Label(right_panel, text="Peta Kota", font=("TkDefaultFont", 10, "bold"))
         self.lbl_sc_title.pack(anchor="w")
         self.lbl_sc_desc = ttk.Label(right_panel, text="", wraplength=780, justify="left")
         self.lbl_sc_desc.pack(anchor="w", pady=(0, 6))
@@ -233,7 +233,7 @@ class WarehouseApp:
 
         self.lbl_inspector = ttk.Label(
             right_panel,
-            text="Inspektor Sel: arahkan kursor ke sel peta untuk melihat bobot dan nilai g(n), h(n), f(n).",
+            text="Inspektor Sel: arahkan kursor ke persimpangan peta untuk melihat bobot dan g(n), h(n), f(n).",
             relief="sunken",
             anchor="w",
             padding=(6, 3),
@@ -257,7 +257,7 @@ class WarehouseApp:
         top.pack(fill="x", pady=(0, 8))
         ttk.Button(top, text="Bandingkan Semua Algoritma", command=self.run_comparison).pack(side="left", padx=(0, 6))
         ttk.Button(top, text="Simpan CSV", command=self._export_csv).pack(side="left", padx=(0, 12))
-        self.lbl_cmp_info = ttk.Label(top, text="(menggunakan peta & mode gerak aktif pada tab Simulasi Gudang)")
+        self.lbl_cmp_info = ttk.Label(top, text="(menggunakan peta kota & mode gerak aktif pada tab Simulasi Rute)")
         self.lbl_cmp_info.pack(side="left")
 
         algo_frame = ttk.LabelFrame(self.tab_cmp, text="Perbandingan 4 Algoritma pada Peta Aktif", padding=6)
@@ -320,28 +320,29 @@ class WarehouseApp:
         txt_guide = self._make_readonly_text(left_box, font=("Consolas", 9))
         self._set_text(
             txt_guide,
-            "NAVIGATOR ROBOT GUDANG LOGISTIK (AGV)\n"
+            "PERENCANAAN RUTE AMBULANS DARURAT KOTA\n"
             "Kategori B - Intelligent Search\n\n"
             "Fungsi Aplikasi:\n"
-            "Aplikasi mencari lintasan terbaik bagi robot pengangkut otomatis (AGV) "
-            "dari Titik Asal (A) menuju Titik Tujuan (T) di peta gudang berbobot "
-            "berukuran 10x10 hingga 25x25 menggunakan algoritma A*, Dijkstra, Greedy BFS, dan BFS.\n\n"
+            "Aplikasi menentukan rute tempuh paling efisien bagi unit Ambulans (A) "
+            "menuju IGD Rumah Sakit (H) di atas jaringan jalan kota grid 2D berbobot "
+            "(10x10 sampai 25x25) menggunakan algoritma A*, Dijkstra, Greedy BFS, dan BFS.\n\n"
             "Cara Menggunakan:\n"
-            "1. Buka tab 'Simulasi Gudang', lalu pilih skenario uji (TC-01 s.d. TC-06) "
-            "atau ubah ukuran baris dan kolom lalu klik 'Terapkan'.\n"
-            "2. Gunakan 'Kuas Edit Peta' untuk menggambar Rak/Dinding, Zona Padat (3), "
-            "Bongkar Muat (5), atau memindahkan Titik Asal (A) dan Tujuan (T).\n"
+            "1. Buka tab 'Simulasi Rute', pilih skenario uji (TC-01 s.d. TC-06) "
+            "atau masukkan ukuran baris serta kolom lalu klik 'Terapkan'.\n"
+            "2. Gunakan 'Kuas Edit Peta Jalan' untuk menambah Blok Gedung/Tutup, "
+            "Macet Sedang (3), Macet Parah/Banjir (5), atau memindahkan Titik A dan H.\n"
             "3. Pilih algoritma, fungsi heuristik (Manhattan, Euclidean, atau Octile), "
-            "dan aktifkan '8-Arah (Diagonal)' jika ingin mengizinkan gerak diagonal.\n"
-            "4. Klik 'Jalankan' untuk memutar animasi ekspansi dan melihat rute kontinu "
-            "berwarna oranye beserta nilai g(n), h(n), f(n) dan penjelasannya.\n"
-            "5. Arahkan kursor ke petak peta untuk memeriksa detail sel pada Inspektor Sel.\n"
+            "dan aktifkan '8-Arah' bila simpang serong diperbolehkan.\n"
+            "4. Klik 'Jalankan' untuk memutar animasi pencarian dan melihat rute garis "
+            "biru sirene beserta log nilai g(n), h(n), f(n) dan keterbatasan metode.\n"
+            "5. Arahkan kursor ke sel peta untuk memeriksa bobot jalan serta nilai g/h/f "
+            "simpul pada Inspektor Sel.\n"
             "6. Buka tab 'Perbandingan Algoritma' untuk membandingkan keempat metode "
-            "dan tiga heuristik sekaligus serta menyimpan tabel ke berkas CSV.\n\n"
+            "dan tiga heuristik sekaligus serta mengekspor hasilnya ke berkas CSV.\n\n"
             "Keterbatasan Prototipe:\n"
-            "- Lingkungan peta bersifat statis dan hanya mensimulasikan satu robot.\n"
-            "- Ukuran grid dibatasi 10x10 sampai 25x25 sel agar visualisasi tetap nyaman.\n"
-            "- Gerak diagonal 8-arah menerapkan aturan no corner-cutting (tidak memotong sudut rak).",
+            "- Kondisi lalu lintas dimodelkan statis selama satu kali pencarian.\n"
+            "- Simulasi berfokus pada pergerakan satu unit ambulans (single-agent).\n"
+            "- Ukuran grid dibatasi 10x10 hingga 25x25 dan mode 8-arah bebas corner-cutting.",
         )
 
         right_col = ttk.Frame(self.tab_guide)
@@ -350,21 +351,21 @@ class WarehouseApp:
         right_col.rowconfigure(1, weight=3)
         right_col.columnconfigure(0, weight=1)
 
-        weight_box = ttk.LabelFrame(right_col, text="Model Bobot Biaya Medan Gudang", padding=6)
+        weight_box = ttk.LabelFrame(right_col, text="Model Bobot Waktu Tempuh Jalan Kota", padding=6)
         weight_box.grid(row=0, column=0, sticky="nsew", pady=(0, 8))
-        wt_tree = ttk.Treeview(weight_box, columns=("medan", "bobot", "arti"), show="headings", height=4)
+        wt_tree = ttk.Treeview(weight_box, columns=("kondisi", "bobot", "arti"), show="headings", height=4)
         for cid, cname, cw in [
-            ("medan", "Jenis Medan", 135),
+            ("kondisi", "Kondisi Jalan", 185),
             ("bobot", "Bobot", 90),
-            ("arti", "Arti dalam Studi Kasus", 390),
+            ("arti", "Arti dalam Studi Kasus", 340),
         ]:
             wt_tree.heading(cid, text=cname)
             wt_tree.column(cid, width=cw, stretch=(cid == "arti"), anchor="center" if cid == "bobot" else "w")
         for row in [
-            ("Lorong Normal", "1.0", "Jalur kosong bebas hambatan untuk gerak AGV."),
-            ("Zona Padat", "3.0", "Area lalu lintas forklift padat / lantai licin."),
-            ("Bongkar Muat", "5.0", "Zona antrean palet dengan biaya tertinggi."),
-            ("Rak / Dinding", "Terblokir", "Rintangan permanen yang tidak bisa dilalui."),
+            ("Jalan Lancar", "1.0", "Ruas jalan lengang berkecepatan normal."),
+            ("Macet Sedang", "3.0", "Lalu lintas padat; laju ambulans melambat."),
+            ("Macet Parah / Banjir", "5.0", "Macet total atau genangan tinggi."),
+            ("Blok Gedung / Tutup", "Terblokir", "Blok bangunan atau ruas jalan ditutup penuh."),
         ]:
             wt_tree.insert("", "end", values=row)
         wt_tree.pack(fill="both", expand=True)
@@ -375,17 +376,17 @@ class WarehouseApp:
         self._set_text(
             txt_algo,
             "Algoritma Pencarian:\n"
-            "- A*: f(n) = g(n) + h(n). Menjamin biaya minimum bila h(n) admissible.\n"
-            "- Dijkstra: f(n) = g(n) tanpa heuristik. Selalu optimal namun meluas ke segala arah.\n"
-            "- Greedy BFS: f(n) = h(n). Cepat mengejar Tujuan, tetapi rentan masuk jalur mahal.\n"
-            "- BFS: Antrean FIFO berdasarkan jumlah langkah terdekat tanpa membaca bobot.\n\n"
+            "- A*: f(n) = g(n) + h(n). Menjamin biaya waktu tercepat bila h(n) admissible.\n"
+            "- Dijkstra: f(n) = g(n) tanpa heuristik. Selalu optimal namun meluas merata.\n"
+            "- Greedy BFS: f(n) = h(n). Cepat mengarah ke RS, tetapi rawan menerobos macet parah.\n"
+            "- BFS: Antrean FIFO berdasarkan jumlah langkah minimum tanpa membaca bobot macet.\n\n"
             "Fungsi Heuristik h(n):\n"
-            "- Manhattan: |dr| + |dc| (admissible hanya untuk gerak 4-arah).\n"
-            "- Euclidean: sqrt(dr^2 + dc^2) (admissible untuk 4-arah & 8-arah).\n"
-            "- Octile   : (dr + dc) + (sqrt(2) - 2)*min(dr, dc) (ketat & optimal di 8-arah).\n\n"
-            "Biaya Langkah:\n"
-            "- Langkah ortogonal: 1.0 x bobot sel tujuan.\n"
-            "- Langkah diagonal : 1.414 x bobot sel tujuan (tanpa corner-cutting).",
+            "- Manhattan: |dr| + |dc| (admissible khusus gerak 4-arah).\n"
+            "- Euclidean: sqrt(dr^2 + dc^2) (admissible pada 4-arah maupun 8-arah).\n"
+            "- Octile   : (dr + dc) + (sqrt(2) - 2)*min(dr, dc) (batas bawah ketat di 8-arah).\n\n"
+            "Biaya Perpindahan:\n"
+            "- Gerak ortogonal: 1.0 x bobot kondisi jalan tujuan.\n"
+            "- Gerak diagonal : 1.414 x bobot jalan tujuan (tidak menembus sudut blok gedung).",
         )
 
     # ============================================================== HELPERS
@@ -436,7 +437,7 @@ class WarehouseApp:
         self.goal = list(sc["goal"])
         self.var_rows.set(str(self.rows))
         self.var_cols.set(str(self.cols))
-        self.lbl_sc_title.configure(text=sc.get("name", "Peta Gudang"))
+        self.lbl_sc_title.configure(text=sc.get("name", "Peta Kota"))
         self.lbl_sc_desc.configure(text=sc.get("description", ""))
         self.compare_data = None
         self._clear_overlay()
@@ -448,7 +449,7 @@ class WarehouseApp:
         if algo == "dijkstra":
             note = "Admisibilitas: Dijkstra (h = 0), selalu optimal."
         elif algo == "bfs":
-            note = "Admisibilitas: BFS memakai FIFO tanpa bobot medan."
+            note = "Admisibilitas: BFS memakai FIFO tanpa bobot kemacetan."
         elif algo == "greedy":
             note = "Admisibilitas: Greedy BFS memakai h(n) saja (tidak menjamin optimal)."
         else:
@@ -477,7 +478,7 @@ class WarehouseApp:
         for r in range(self.rows):
             self.canvas.create_text(self.pad_px / 2, self.pad_px + r * s + s / 2, text=str(r), font=axis_font, fill="#475569")
 
-        fills = {"empty": "#ffffff", "busy": "#fde68a", "slow": "#fecaca", "wall": "#334155"}
+        fills = {"road": "#ffffff", "traffic": "#fde68a", "flood": "#fecaca", "blocked": "#334155"}
         for r in range(self.rows):
             for c in range(self.cols):
                 x0 = self.pad_px + c * s
@@ -485,9 +486,9 @@ class WarehouseApp:
                 x1, y1 = x0 + s, y0 + s
                 t = self.cells[r][c]
                 self.canvas.create_rectangle(x0, y0, x1, y1, fill=fills[t], outline="#cbd5e1")
-                if t == "busy":
+                if t == "traffic":
                     self.canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2, text="3", font=("Consolas", max(7, int(s * 0.4)), "bold"), fill="#92400e")
-                elif t == "slow":
+                elif t == "flood":
                     self.canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2, text="5", font=("Consolas", max(7, int(s * 0.4)), "bold"), fill="#991b1b")
 
         if self.result:
@@ -498,26 +499,26 @@ class WarehouseApp:
                     continue
                 x0 = self.pad_px + ec * s + 2
                 y0 = self.pad_px + er * s + 2
-                self.canvas.create_rectangle(x0, y0, x0 + s - 4, y0 + s - 4, fill="#dbeafe", outline="#93c5fd")
+                self.canvas.create_rectangle(x0, y0, x0 + s - 4, y0 + s - 4, fill="#e0f2fe", outline="#93c5fd")
                 et = self.cells[er][ec]
-                if et in ("busy", "slow"):
-                    wt = "3" if et == "busy" else "5"
-                    fg = "#92400e" if et == "busy" else "#991b1b"
+                if et in ("traffic", "flood"):
+                    wt = "3" if et == "traffic" else "5"
+                    fg = "#92400e" if et == "traffic" else "#991b1b"
                     self.canvas.create_text(x0 + (s - 4) / 2, y0 + (s - 4) / 2, text=wt, font=("Consolas", max(7, int(s * 0.36)), "bold"), fill=fg)
 
             if self.result["found"] and limit >= len(self.result["explored"]) and len(self.result["path"]) > 1:
                 pts: list[float] = []
                 for pr, pc in self.result["path"]:
                     pts.extend([self.pad_px + pc * s + s / 2, self.pad_px + pr * s + s / 2])
-                self.canvas.create_line(*pts, fill="#ea580c", width=max(3, s * 0.18), capstyle="round", joinstyle="round")
+                self.canvas.create_line(*pts, fill="#1d4ed8", width=max(3, s * 0.18), capstyle="round", joinstyle="round")
                 rad = max(2.2, s * 0.10)
                 for pr, pc in self.result["path"]:
                     cx = self.pad_px + pc * s + s / 2
                     cy = self.pad_px + pr * s + s / 2
-                    self.canvas.create_oval(cx - rad, cy - rad, cx + rad, cy + rad, fill="#7c2d12", outline="")
+                    self.canvas.create_oval(cx - rad, cy - rad, cx + rad, cy + rad, fill="#1e3a8a", outline="")
 
-        self._draw_marker(self.start[0], self.start[1], "A", "#16a34a")
-        self._draw_marker(self.goal[0], self.goal[1], "T", "#2563eb")
+        self._draw_marker(self.start[0], self.start[1], "A", "#dc2626")
+        self._draw_marker(self.goal[0], self.goal[1], "H", "#059669")
 
     def _draw_marker(self, r: int, c: int, label: str, bg: str) -> None:
         s = self.cell_px
@@ -559,21 +560,21 @@ class WarehouseApp:
         brush = self.var_brush.get()
         if brush == "start":
             if [r, c] == self.goal:
-                messagebox.showwarning("Koordinat Bentrok", "Titik Asal (A) dan Tujuan (T) tidak boleh sama.")
+                messagebox.showwarning("Koordinat Bentrok", "Titik Ambulans (A) dan IGD Rumah Sakit (H) tidak boleh sama.")
                 return
             self.start = [r, c]
-            if self.cells[r][c] == "wall":
-                self.cells[r][c] = "empty"
+            if self.cells[r][c] == "blocked":
+                self.cells[r][c] = "road"
         elif brush == "goal":
             if [r, c] == self.start:
-                messagebox.showwarning("Koordinat Bentrok", "Titik Tujuan (T) dan Asal (A) tidak boleh sama.")
+                messagebox.showwarning("Koordinat Bentrok", "IGD Rumah Sakit (H) dan Titik Ambulans (A) tidak boleh sama.")
                 return
             self.goal = [r, c]
-            if self.cells[r][c] == "wall":
-                self.cells[r][c] = "empty"
+            if self.cells[r][c] == "blocked":
+                self.cells[r][c] = "road"
         else:
-            if ([r, c] == self.start or [r, c] == self.goal) and brush == "wall":
-                messagebox.showwarning("Tidak Diizinkan", "Rak/dinding tidak boleh menimpa Titik Asal atau Tujuan.")
+            if ([r, c] == self.start or [r, c] == self.goal) and brush == "blocked":
+                messagebox.showwarning("Tidak Diizinkan", "Blok gedung tidak boleh menimpa Titik Ambulans atau Rumah Sakit.")
                 return
             self.cells[r][c] = brush
         self._clear_overlay()
@@ -581,7 +582,7 @@ class WarehouseApp:
     def _update_inspector(self, coord: list[int] | None) -> None:
         if not coord:
             self.lbl_inspector.configure(
-                text="Inspektor Sel: arahkan kursor ke sel peta untuk melihat bobot dan nilai g(n), h(n), f(n)."
+                text="Inspektor Sel: arahkan kursor ke persimpangan peta untuk melihat bobot dan g(n), h(n), f(n)."
             )
             return
         r, c = coord
@@ -614,11 +615,11 @@ class WarehouseApp:
         self._stop_anim()
         self.active_id = None
         self.rows, self.cols = r, c
-        self.cells = [["empty" for _ in range(c)] for _ in range(r)]
+        self.cells = [["road" for _ in range(c)] for _ in range(r)]
         self.start = [1, 1]
         self.goal = [r - 2, c - 2]
-        self.lbl_sc_title.configure(text=f"Peta Gudang Kustom ({r}x{c})")
-        self.lbl_sc_desc.configure(text="Peta kustom kosong. Gunakan Kuas Edit Peta untuk menambahkan rintangan dan zona berbobot.")
+        self.lbl_sc_title.configure(text=f"Peta Kota Kustom ({r}x{c})")
+        self.lbl_sc_desc.configure(text="Peta kustom kosong. Gunakan Kuas Edit Peta Jalan untuk menambahkan hambatan dan kemacetan.")
         self._clear_overlay()
 
     def _random_grid(self) -> None:
@@ -628,11 +629,11 @@ class WarehouseApp:
         except ValueError:
             r, c = self.rows, self.cols
         seed = int(time.time() * 1000) % 100000
-        self._load_scenario_dict(generate_random_warehouse(r, c, obstacle_ratio=0.22, seed=seed))
+        self._load_scenario_dict(generate_random_city(r, c, obstacle_ratio=0.22, seed=seed))
 
     def _clear_grid(self) -> None:
         self._stop_anim()
-        self.cells = [["empty" for _ in range(self.cols)] for _ in range(self.rows)]
+        self.cells = [["road" for _ in range(self.cols)] for _ in range(self.rows)]
         self._clear_overlay()
 
     def _reset_active_scenario(self) -> None:
@@ -651,8 +652,8 @@ class WarehouseApp:
         self._set_text(
             self.txt_result,
             "Belum ada hasil pencarian.\n\n"
-            "Pilih skenario, atur algoritma dan heuristik, lalu klik 'Jalankan' untuk melihat ringkasan hasil, "
-            "penjelasan jalur, keterbatasan algoritma, dan sampel jejak simpul g(n), h(n), f(n).",
+            "Pilih skenario peta kota, atur algoritma dan heuristik, lalu klik 'Jalankan' untuk melihat ringkasan rute ambulans, "
+            "penjelasan penalaran, keterbatasan metode, dan sampel jejak g(n), h(n), f(n).",
         )
         self._update_admissibility_ui()
         self._update_inspector(None)
@@ -674,14 +675,14 @@ class WarehouseApp:
     def _format_result_text(self, res: dict[str, Any]) -> str:
         mode = "8-arah (diagonal)" if res["allow_diagonal"] else "4-arah (ortogonal)"
         heur = res["heuristic"] or "-"
-        status = "Rute ditemukan" if res["found"] else "Jalur terblokir (buntu)"
+        status = "Rute ditemukan" if res["found"] else "Akses IGD terputus"
         cost = f"{res['total_cost']:.2f}" if res["total_cost"] is not None else "N/A"
         lines = [
             f"Algoritma     : {res['algorithm_label']}",
             f"Heuristik     : {heur} ({res['admissibility']['status']})",
             f"Mode Gerak    : {mode}",
             f"Status        : {status}",
-            f"Asal -> Tujuan: [{self.start[0]},{self.start[1]}] -> [{self.goal[0]},{self.goal[1]}]",
+            f"Asal A -> RS H: [{self.start[0]},{self.start[1]}] -> [{self.goal[0]},{self.goal[1]}]",
             f"Jumlah Langkah: {res['path_steps'] if res['found'] else 0}",
             f"Total Biaya   : {cost}",
             f"Simpul Diuji  : {res['expanded_count']}",
@@ -752,7 +753,7 @@ class WarehouseApp:
             )
         else:
             self.var_status_bar.set(
-                f"Jalur buntu: tujuan tidak dapat dijangkau setelah {self.result['expanded_count']} simpul | Status: {self.result['admissibility']['status']}"
+                f"Jalur buntu: IGD tidak dapat dijangkau setelah {self.result['expanded_count']} simpul | Status: {self.result['admissibility']['status']}"
             )
         self.btn_pause.configure(state="disabled", text="Jeda")
         self.btn_step.configure(state="disabled")
@@ -864,7 +865,7 @@ class WarehouseApp:
             title="Simpan Hasil Perbandingan CSV",
             defaultextension=".csv",
             filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
-            initialfile="hasil_komparasi_agv.csv",
+            initialfile="hasil_komparasi_ambulans.csv",
         )
         if not dest:
             return
@@ -874,5 +875,5 @@ class WarehouseApp:
 
 def run() -> None:
     root = tk.Tk()
-    WarehouseApp(root)
+    AmbulanceApp(root)
     root.mainloop()

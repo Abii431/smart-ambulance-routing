@@ -1,9 +1,9 @@
-"""Modul inti AI Navigator Robot Gudang Logistik (AGV).
+"""Modul inti AI Perencanaan Rute Ambulans Darurat Kota (Smart Ambulance Routing).
 
 Mengimplementasikan empat algoritma pencarian jalur berbobot (A*, Dijkstra,
 Greedy Best-First Search, dan BFS), tiga fungsi heuristik (Manhattan, Euclidean,
 Octile), pemeriksaan admisibilitas, aturan no corner-cutting pada gerak 8-arah,
-generator peta gudang acak, validasi masukan, dan ekspor komparasi CSV.
+generator peta kota acak, validasi masukan, dan ekspor komparasi CSV.
 """
 
 from __future__ import annotations
@@ -23,16 +23,16 @@ MAX_GRID = 25
 SQRT2 = math.sqrt(2.0)
 
 TERRAIN_COSTS: dict[str, float | None] = {
-    "empty": 1.0,
-    "busy": 3.0,
-    "slow": 5.0,
-    "wall": None,
+    "road": 1.0,
+    "traffic": 3.0,
+    "flood": 5.0,
+    "blocked": None,
 }
 TERRAIN_LABELS: dict[str, str] = {
-    "empty": "Lorong Normal",
-    "busy": "Zona Padat",
-    "slow": "Bongkar Muat",
-    "wall": "Rak / Dinding",
+    "road": "Jalan Lancar",
+    "traffic": "Macet Sedang",
+    "flood": "Macet Parah / Banjir",
+    "blocked": "Blok Gedung / Tutup",
 }
 ALGO_LABELS: dict[str, str] = {
     "astar": "A* (A-Star)",
@@ -43,13 +43,13 @@ ALGO_LABELS: dict[str, str] = {
 
 CARDINAL_DIRS = ((-1, 0), (0, 1), (1, 0), (0, -1))
 DIAGONAL_DIRS = ((-1, -1), (-1, 1), (1, 1), (1, -1))
-SCENARIOS_FILE = Path(__file__).resolve().parent / "peta_gudang.json"
+SCENARIOS_FILE = Path(__file__).resolve().parent / "peta_kota.json"
 
 Coord = tuple[int, int]
 
 
-class WarehouseGrid:
-    """Representasi peta gudang logistik 2D berbobot."""
+class CityGrid:
+    """Representasi jaringan jalan kota 2D berbobot untuk rute ambulans."""
 
     def __init__(
         self,
@@ -66,18 +66,18 @@ class WarehouseGrid:
         self.goal = goal
 
     def is_walkable(self, r: int, c: int) -> bool:
-        """True apabila koordinat berada dalam batas peta dan bukan rak/dinding."""
-        return 0 <= r < self.rows and 0 <= c < self.cols and self.cells[r][c] != "wall"
+        """True apabila petak berada dalam batas peta dan bukan blok gedung/jalan tutup."""
+        return 0 <= r < self.rows and 0 <= c < self.cols and self.cells[r][c] != "blocked"
 
     def cell_cost(self, r: int, c: int) -> float:
-        """Mengembalikan bobot biaya masuk ke sel (r, c)."""
+        """Mengembalikan bobot biaya waktu tempuh saat memasuki petak (r, c)."""
         cost = TERRAIN_COSTS.get(self.cells[r][c])
         if cost is None:
-            raise ValueError(f"Sel ({r}, {c}) adalah rak/dinding sehingga tidak dapat dilalui.")
+            raise ValueError(f"Sel ({r}, {c}) merupakan blok gedung atau jalan ditutup.")
         return cost
 
     def get_neighbors(self, node: Coord, allow_diagonal: bool = False) -> list[tuple[Coord, float]]:
-        """Menghasilkan tetangga sah beserta biaya perpindahan."""
+        """Menghasilkan simpul persimpangan bertetangga yang sah beserta bobot tempuhnya."""
         r, c = node
         neighbors: list[tuple[Coord, float]] = []
 
@@ -91,7 +91,7 @@ class WarehouseGrid:
                 nr, nc = r + dr, c + dc
                 if not self.is_walkable(nr, nc):
                     continue
-                # Aturan no corner-cutting: kedua sel ortogonal pengapit tidak boleh dinding
+                # Aturan no corner-cutting: dua petak ortogonal pengapit harus terbuka
                 if self.is_walkable(r + dr, c) and self.is_walkable(r, c + dc):
                     neighbors.append(((nr, nc), SQRT2 * self.cell_cost(nr, nc)))
 
@@ -150,7 +150,7 @@ def check_admissibility(heuristic_name: str | None, allow_diagonal: bool) -> dic
     return {
         "admissible": True,
         "status": "Admissible",
-        "message": f"Heuristik {key.capitalize()} selalu memenuhi h(n) <= h*(n) sehingga rute A* dijamin optimal.",
+        "message": f"Heuristik {key.capitalize()} selalu memenuhi h(n) <= h*(n) sehingga rute A* dijamin tercepat.",
     }
 
 
@@ -164,7 +164,7 @@ def _reconstruct_path(came_from: dict[Coord, Coord | None], goal: Coord) -> list
     return path
 
 
-def _path_cost(grid: WarehouseGrid, path: list[list[int]]) -> float:
+def _path_cost(grid: CityGrid, path: list[list[int]]) -> float:
     if len(path) <= 1:
         return 0.0
     total = 0.0
@@ -217,9 +217,9 @@ def _build_trace(
         st = explored[idx]
         note = f"Ekspansi #{st['order']}"
         if st["order"] == 1:
-            note = "Titik Asal (A)"
+            note = "Titik Panggilan (A)"
         elif found and path and st["node"] == path[-1]:
-            note = "Capai Tujuan (T)"
+            note = "Tiba di IGD (H)"
         rows.append(
             {
                 "order": st["order"],
@@ -243,7 +243,7 @@ def _build_trace(
             "note": (
                 f"{algo_label}: {len(path) - 1} langkah, biaya {round(total_cost, 2)}."
                 if found and total_cost is not None
-                else f"{algo_label}: jalur ke Tujuan buntu."
+                else f"{algo_label}: akses jalan ke IGD terputus."
             ),
         }
     )
@@ -263,19 +263,19 @@ def _build_explanation(
     mode = "8-arah (diagonal tanpa potong sudut)" if allow_diagonal else "4-arah (ortogonal)"
     if not found:
         explanation = (
-            f"Seluruh {expanded_count} simpul terjangkau pada gerak {mode} telah dieksplorasi, "
-            "namun antrean habis sebelum mencapai titik Tujuan sehingga rute dinyatakan terblokir."
+            f"Seluruh {expanded_count} persimpangan terjangkau pada gerak {mode} telah diperiksa, "
+            "namun antrean habis sebelum mencapai IGD Rumah Sakit (H) karena seluruh akses jalan ditutup."
         )
     elif algorithm == "astar":
         extra = (
-            "Karena heuristik admissible, biaya rute dijamin paling minimum."
+            "Karena heuristik admissible, rute ambulans dijamin berbiaya waktu paling minimum."
             if admissibility["admissible"]
             else "Heuristik tidak admissible pada mode 8-arah sehingga optimalitas tidak dijamin."
         )
         explanation = (
             f"A* mengevaluasi f(n) = g(n) + h(n) memakai heuristik {heuristic} pada gerak {mode}. "
-            f"Ditemukan rute {path_steps} langkah berbiaya {round(total_cost or 0.0, 2)} dengan "
-            f"{expanded_count} simpul dieksplorasi. {extra}"
+            f"Ditemukan rute {path_steps} langkah dengan total biaya {round(total_cost or 0.0, 2)} "
+            f"serta {expanded_count} simpul dieksplorasi. {extra}"
         )
     elif algorithm == "dijkstra":
         explanation = (
@@ -285,28 +285,28 @@ def _build_explanation(
         )
     elif algorithm == "greedy":
         explanation = (
-            f"Greedy BFS hanya mempertimbangkan nilai heuristik {heuristic} h(n) dan mengabaikan biaya tempuh g(n). "
+            f"Greedy BFS hanya mengejar nilai heuristik {heuristic} h(n) menuju rumah sakit tanpa melihat bobot g(n). "
             f"Pada mode {mode}, diperoleh rute {path_steps} langkah berbiaya {round(total_cost or 0.0, 2)} "
             f"setelah memeriksa {expanded_count} simpul."
         )
     else:
         explanation = (
-            f"BFS menelusuri peta lapis demi lapis memakai antrean FIFO tanpa membaca bobot medan. "
+            f"BFS menelusuri jaringan jalan lapis demi lapis memakai antrean FIFO tanpa membaca bobot kemacetan. "
             f"Ditemukan rute {path_steps} langkah setelah mengeksplorasi {expanded_count} simpul, "
-            f"dengan total biaya medan riil {round(total_cost or 0.0, 2)}."
+            f"dengan total biaya tempuh riil {round(total_cost or 0.0, 2)}."
         )
 
     limitations = {
         "astar": "Memerlukan memori untuk Open Set dan g-score, serta optimalitasnya bergantung pada sifat admissible heuristik.",
-        "dijkstra": "Tidak memiliki panduan arah ke Tujuan (h = 0) sehingga meluas ke segala arah dan kurang hemat pada peta besar.",
-        "greedy": "Mengabaikan biaya g(n) sehingga rentan terjebak koridor mahal atau rintangan cekung.",
-        "bfs": "Menganggap seluruh petak berbobot seragam sehingga kerap menerobos zona padat atau bongkar muat.",
+        "dijkstra": "Tidak memiliki penunjuk arah ke Rumah Sakit (h = 0) sehingga meluas ke segala arah dan kurang efisien pada peta besar.",
+        "greedy": "Mengabaikan biaya g(n) sehingga mudah mengarahkan ambulans menerobos kemacetan parah atau banjir.",
+        "bfs": "Menganggap semua jalan punya kecepatan sama sehingga sering melewati zona macet parah karena jumlah langkahnya lebih sedikit.",
     }
     return explanation, limitations[algorithm]
 
 
 def _make_result(
-    grid: WarehouseGrid,
+    grid: CityGrid,
     algorithm: str,
     heuristic: str | None,
     allow_diagonal: bool,
@@ -343,7 +343,7 @@ def _make_result(
     }
 
 
-def astar_search(grid: WarehouseGrid, heuristic: str = "manhattan", allow_diagonal: bool = False) -> dict[str, Any]:
+def astar_search(grid: CityGrid, heuristic: str = "manhattan", allow_diagonal: bool = False) -> dict[str, Any]:
     """Pencarian A*: f(n) = g(n) + h(n)."""
     t0 = time.perf_counter()
     h_fn = HEURISTICS[heuristic]
@@ -391,7 +391,7 @@ def astar_search(grid: WarehouseGrid, heuristic: str = "manhattan", allow_diagon
     return _make_result(grid, "astar", heuristic, allow_diagonal, admissibility, found, path, total_cost, explored, peak_frontier, elapsed_ms)
 
 
-def dijkstra_search(grid: WarehouseGrid, allow_diagonal: bool = False) -> dict[str, Any]:
+def dijkstra_search(grid: CityGrid, allow_diagonal: bool = False) -> dict[str, Any]:
     """Pencarian Dijkstra (Uniform Cost Search): f(n) = g(n)."""
     t0 = time.perf_counter()
     admissibility = check_admissibility(None, allow_diagonal)
@@ -435,7 +435,7 @@ def dijkstra_search(grid: WarehouseGrid, allow_diagonal: bool = False) -> dict[s
     return _make_result(grid, "dijkstra", None, allow_diagonal, admissibility, found, path, total_cost, explored, peak_frontier, elapsed_ms)
 
 
-def greedy_search(grid: WarehouseGrid, heuristic: str = "manhattan", allow_diagonal: bool = False) -> dict[str, Any]:
+def greedy_search(grid: CityGrid, heuristic: str = "manhattan", allow_diagonal: bool = False) -> dict[str, Any]:
     """Pencarian Greedy Best-First Search: f(n) = h(n)."""
     t0 = time.perf_counter()
     h_fn = HEURISTICS[heuristic]
@@ -484,13 +484,13 @@ def greedy_search(grid: WarehouseGrid, heuristic: str = "manhattan", allow_diago
     return _make_result(grid, "greedy", heuristic, allow_diagonal, admissibility, found, path, total_cost, explored, peak_frontier, elapsed_ms)
 
 
-def bfs_search(grid: WarehouseGrid, allow_diagonal: bool = False) -> dict[str, Any]:
-    """Pencarian Breadth-First Search (FIFO) tanpa membaca bobot medan."""
+def bfs_search(grid: CityGrid, allow_diagonal: bool = False) -> dict[str, Any]:
+    """Pencarian Breadth-First Search (FIFO) tanpa membaca bobot jalan."""
     t0 = time.perf_counter()
     admissibility = {
         "admissible": False,
-        "status": "Tanpa Bobot Medan",
-        "message": "BFS meminimalkan jumlah langkah tanpa memperhitungkan bobot medan.",
+        "status": "Tanpa Bobot Jalan",
+        "message": "BFS meminimalkan jumlah langkah tanpa memperhitungkan bobot kemacetan.",
     }
     start, goal = grid.start, grid.goal
 
@@ -528,7 +528,7 @@ def bfs_search(grid: WarehouseGrid, allow_diagonal: bool = False) -> dict[str, A
 
 
 def run_search(
-    grid: WarehouseGrid,
+    grid: CityGrid,
     algorithm: str = "astar",
     heuristic: str = "manhattan",
     allow_diagonal: bool = False,
@@ -547,11 +547,11 @@ def run_search(
 
 
 def compare_algorithms(
-    grid: WarehouseGrid,
+    grid: CityGrid,
     heuristic: str = "manhattan",
     allow_diagonal: bool = False,
 ) -> dict[str, Any]:
-    """Membandingkan keempat algoritma pencarian pada peta yang sama."""
+    """Membandingkan keempat algoritma pencarian pada peta kota yang sama."""
     results = [
         astar_search(grid, heuristic=heuristic, allow_diagonal=allow_diagonal),
         dijkstra_search(grid, allow_diagonal=allow_diagonal),
@@ -599,9 +599,9 @@ def compare_algorithms(
     )
 
     if not dijkstra_row["found"]:
-        summary = "Keempat algoritma mendeteksi bahwa Tujuan tidak dapat dijangkau karena jalur tertutup penuh."
+        summary = "Keempat algoritma mendeteksi bahwa akses IGD Rumah Sakit (H) tidak dapat dijangkau karena jalan tertutup penuh."
     else:
-        parts = [f"Biaya rute optimal pada peta ini adalah {round(optimal_cost or 0.0, 2)} (dicapai oleh Dijkstra)."]
+        parts = [f"Biaya rute tercepat pada peta kota ini adalah {round(optimal_cost or 0.0, 2)} (dicapai oleh Dijkstra)."]
         if astar_row["is_optimal"]:
             parts.append(
                 f"A* ({heuristic}) turut optimal dengan {astar_row['expanded_count']} simpul "
@@ -631,7 +631,7 @@ def compare_algorithms(
     }
 
 
-def compare_heuristics(grid: WarehouseGrid, allow_diagonal: bool = False) -> list[dict[str, Any]]:
+def compare_heuristics(grid: CityGrid, allow_diagonal: bool = False) -> list[dict[str, Any]]:
     """Membandingkan kinerja A* dengan heuristik Manhattan, Euclidean, dan Octile."""
     opt_cost = dijkstra_search(grid, allow_diagonal=allow_diagonal)["total_cost"]
     out: list[dict[str, Any]] = []
@@ -679,65 +679,57 @@ def export_comparison_csv(comparison: dict[str, Any], filepath: str | Path) -> N
 
 
 def load_scenarios() -> list[dict[str, Any]]:
-    """Memuat daftar skenario preset dari peta_gudang.json."""
+    """Memuat daftar skenario kota dari peta_kota.json."""
     with SCENARIOS_FILE.open("r", encoding="utf-8") as fh:
         return list(json.load(fh).get("scenarios", []))
 
 
 def get_scenario(scenario_id: str) -> dict[str, Any] | None:
-    """Mengambil satu skenario berdasarkan ID."""
+    """Mengambil satu skenario kota berdasarkan ID."""
     for sc in load_scenarios():
         if sc.get("id") == scenario_id:
             return sc
     return None
 
 
-def generate_random_warehouse(
+def generate_random_city(
     rows: int = 15,
     cols: int = 15,
     obstacle_ratio: float = 0.22,
     seed: int | None = None,
 ) -> dict[str, Any]:
-    """Menghasilkan peta gudang acak dengan variasi medan dan area Asal/Tujuan terbuka."""
-    if isinstance(rows, bool) or not isinstance(rows, int) or isinstance(cols, bool) or not isinstance(cols, int):
-        raise ValueError("Jumlah baris dan kolom harus bilangan bulat.")
-    if not (MIN_GRID <= rows <= MAX_GRID) or not (MIN_GRID <= cols <= MAX_GRID):
-        raise ValueError(f"Ukuran peta acak harus antara {MIN_GRID} dan {MAX_GRID}.")
-    if isinstance(obstacle_ratio, bool) or not isinstance(obstacle_ratio, (int, float)) or not (0.0 <= float(obstacle_ratio) <= 0.45):
-        raise ValueError("Kepadatan rintangan harus di antara 0,0 dan 0,45.")
-
+    """Menghasilkan peta jalan kota acak valid berukuran 10x10 hingga 25x25."""
+    rows = max(MIN_GRID, min(MAX_GRID, int(rows)))
+    cols = max(MIN_GRID, min(MAX_GRID, int(cols)))
     rng = random.Random(seed)
-    start: Coord = (1, 1)
-    goal: Coord = (rows - 2, cols - 2)
-    cells: list[list[str]] = []
+    start = (1, 1)
+    goal = (rows - 2, cols - 2)
 
-    for r in range(rows):
+    cells: list[list[str]] = []
+    for _ in range(rows):
         row_cells: list[str] = []
-        for c in range(cols):
-            if (r, c) in (start, goal):
-                row_cells.append("empty")
-                continue
+        for _ in range(cols):
             roll = rng.random()
             if roll < obstacle_ratio:
-                row_cells.append("wall")
+                row_cells.append("blocked")
             elif roll < obstacle_ratio + 0.14:
-                row_cells.append("busy")
+                row_cells.append("traffic")
             elif roll < obstacle_ratio + 0.22:
-                row_cells.append("slow")
+                row_cells.append("flood")
             else:
-                row_cells.append("empty")
+                row_cells.append("road")
         cells.append(row_cells)
 
     for sr, sc in (start, goal):
         for dr, dc in ((0, 0), *CARDINAL_DIRS):
             nr, nc = sr + dr, sc + dc
-            if 0 <= nr < rows and 0 <= nc < cols and cells[nr][nc] == "wall":
-                cells[nr][nc] = "empty"
+            if 0 <= nr < rows and 0 <= nc < cols and cells[nr][nc] == "blocked":
+                cells[nr][nc] = "road"
 
     return {
-        "id": "random_warehouse",
-        "name": f"Peta Gudang Acak ({rows}x{cols})",
-        "description": "Peta gudang acak dengan lorong normal, zona padat, bongkar muat, dan rak.",
+        "id": "random_city",
+        "name": f"Peta Kota Acak ({rows}x{cols})",
+        "description": "Peta kota acak dengan jalan lancar, kemacetan sedang, zona macet parah/banjir, dan blok gedung.",
         "rows": rows,
         "cols": cols,
         "start": [start[0], start[1]],
@@ -771,8 +763,8 @@ def validate_grid_config(
     algorithm: Any = "astar",
     heuristic: Any = "manhattan",
     allow_diagonal: Any = False,
-) -> tuple[WarehouseGrid, str, str, bool]:
-    """Memvalidasi seluruh konfigurasi peta dan parameter AI sebelum pencarian dijalankan."""
+) -> tuple[CityGrid, str, str, bool]:
+    """Memvalidasi konfigurasi peta kota dan parameter pencarian sebelum eksekusi."""
     r_int = _check_int(rows, "rows")
     c_int = _check_int(cols, "cols")
     if not (MIN_GRID <= r_int <= MAX_GRID) or not (MIN_GRID <= c_int <= MAX_GRID):
@@ -789,19 +781,19 @@ def validate_grid_config(
         for c_idx, val in enumerate(row):
             cell_type = val.strip().lower() if isinstance(val, str) else val
             if cell_type not in TERRAIN_COSTS:
-                raise ValueError(f"Jenis medan tidak valid di ({r_idx}, {c_idx}): {val!r}.")
+                raise ValueError(f"Jenis kondisi jalan tidak valid di ({r_idx}, {c_idx}): {val!r}.")
             clean_row.append(cell_type)
         clean_cells.append(clean_row)
 
     start_pos = _check_coord(start, "start", r_int, c_int)
     goal_pos = _check_coord(goal, "goal", r_int, c_int)
 
-    if clean_cells[start_pos[0]][start_pos[1]] == "wall":
-        raise ValueError("Titik Asal (A) tidak boleh ditempatkan di atas rak/dinding.")
-    if clean_cells[goal_pos[0]][goal_pos[1]] == "wall":
-        raise ValueError("Titik Tujuan (T) tidak boleh ditempatkan di atas rak/dinding.")
+    if clean_cells[start_pos[0]][start_pos[1]] == "blocked":
+        raise ValueError("Titik Ambulans (A) tidak boleh ditempatkan di atas blok gedung atau jalan ditutup.")
+    if clean_cells[goal_pos[0]][goal_pos[1]] == "blocked":
+        raise ValueError("IGD Rumah Sakit (H) tidak boleh ditempatkan di atas blok gedung atau jalan ditutup.")
     if start_pos == goal_pos:
-        raise ValueError("Titik Asal dan titik Tujuan tidak boleh berada di koordinat yang sama.")
+        raise ValueError("Titik Ambulans (A) dan IGD Rumah Sakit (H) tidak boleh berada di koordinat yang sama.")
 
     if not isinstance(algorithm, str):
         raise ValueError("Parameter algoritma harus berupa teks.")
@@ -818,5 +810,5 @@ def validate_grid_config(
     if not isinstance(allow_diagonal, bool):
         raise ValueError("Parameter allow_diagonal harus bernilai boolean.")
 
-    grid = WarehouseGrid(rows=r_int, cols=c_int, cells=clean_cells, start=start_pos, goal=goal_pos)
+    grid = CityGrid(rows=r_int, cols=c_int, cells=clean_cells, start=start_pos, goal=goal_pos)
     return grid, algo_key, heur_key, allow_diagonal
