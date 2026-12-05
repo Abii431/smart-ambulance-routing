@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulasi Navigasi Robot Gudang Logistik</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div>
+        <h1 class="site-title">Simulasi Navigasi Robot Gudang Logistik</h1>
+        <p class="site-subtitle">Aplikasi Pencarian Jalur Berbasis Grid: A*, Dijkstra, Greedy BFS, dan BFS</p>
+      </div>
+      <nav class="nav-tabs" aria-label="Menu Utama">
+        <button type="button" class="nav-tab is-active" data-tab="sim" id="tab-btn-sim">Simulasi</button>
+        <button type="button" class="nav-tab" data-tab="compare" id="tab-btn-compare">Perbandingan</button>
+        <button type="button" class="nav-tab" data-tab="guide" id="tab-btn-guide">Panduan</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-wrap">
+    <!-- TAB 1: SIMULASI -->
+    <section id="panel-sim" class="tab-panel is-active">
+      <div class="sim-layout">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 id="scenario-title">Peta Gudang Logistik</h2>
+              <p class="muted" id="scenario-desc">Klik atau seret pada petak grid untuk mengedit medan, lalu jalankan pencarian.</p>
+            </div>
+            <span class="status-badge" id="playback-status">Siap dijalankan</span>
+          </div>
+
+          <div class="toolbar">
+            <button type="button" class="btn btn-primary" id="btn-run">Jalankan</button>
+            <button type="button" class="btn btn-secondary" id="btn-compare">Bandingkan</button>
+            <button type="button" class="btn" id="btn-pause" disabled>Jeda</button>
+            <button type="button" class="btn" id="btn-step" disabled>Langkah +1</button>
+            <button type="button" class="btn" id="btn-clear-path">Bersihkan Jalur</button>
+            <button type="button" class="btn" id="btn-reset">Reset</button>
+          </div>
+
+          <div class="speed-row">
+            <label for="anim-speed">Kecepatan Animasi</label>
+            <input type="range" id="anim-speed" min="1" max="100" value="75">
+            <span class="mono" id="anim-speed-val">75%</span>
+          </div>
+
+          <div class="canvas-box" id="canvas-box">
+            <canvas id="grid-canvas" width="480" height="480"></canvas>
+          </div>
+
+          <div class="legend">
+            <span><i class="dot dot-start"></i>Start (S)</span>
+            <span><i class="dot dot-goal"></i>Goal (G)</span>
+            <span><i class="dot dot-empty"></i>Lorong (1)</span>
+            <span><i class="dot dot-busy"></i>Padat (3)</span>
+            <span><i class="dot dot-slow"></i>Bongkar Muat (5)</span>
+            <span><i class="dot dot-wall"></i>Rak / Dinding</span>
+            <span><i class="dot dot-visited"></i>Dieksplorasi</span>
+            <span><i class="dot dot-path"></i>Rute Terpilih</span>
+          </div>
+
+          <div class="inspector" id="inspector-box">
+            <strong>Inspektor Sel:</strong>
+            <span id="inspector-text" class="muted">Arahkan kursor atau klik sel pada peta untuk melihat koordinat, bobot, g(n), h(n), dan f(n).</span>
+          </div>
+        </div>
+
+        <div class="side-stack">
+          <div class="card">
+            <h2>Pengaturan Peta &amp; AI</h2>
+
+            <div class="field">
+              <label for="preset-select">Skenario Uji</label>
+              <div class="row-inline">
+                <select id="preset-select"></select>
+                <button type="button" class="btn btn-secondary" id="btn-load-preset">Muat</button>
+              </div>
+            </div>
+
+            <div class="dim-grid">
+              <div class="field">
+                <label for="input-rows">Baris (10-25)</label>
+                <input type="number" id="input-rows" min="10" max="25" value="15">
+              </div>
+              <div class="field">
+                <label for="input-cols">Kolom (10-25)</label>
+                <input type="number" id="input-cols" min="10" max="25" value="15">
+              </div>
+              <div class="field">
+                <label>&nbsp;</label>
+                <button type="button" class="btn btn-secondary" id="btn-apply-size">Terapkan</button>
+              </div>
+            </div>
+
+            <div class="row-wrap">
+              <button type="button" class="btn" id="btn-random">Peta Acak</button>
+              <button type="button" class="btn" id="btn-clear-map">Kosongkan</button>
+            </div>
+
+            <div class="field">
+              <span class="label-text">Kuas Editor Peta</span>
+              <div class="brush-grid">
+                <button type="button" class="brush-btn is-active" data-brush="wall">Dinding</button>
+                <button type="button" class="brush-btn" data-brush="empty">Lorong (1)</button>
+                <button type="button" class="brush-btn" data-brush="busy">Padat (3)</button>
+                <button type="button" class="brush-btn" data-brush="slow">Bongkar (5)</button>
+                <button type="button" class="brush-btn" data-brush="start">Start</button>
+                <button type="button" class="brush-btn" data-brush="goal">Goal</button>
+                <button type="button" class="brush-btn" data-brush="inspect">Inspeksi</button>
+              </div>
+            </div>
+
+            <div id="map-alert" class="alert is-error is-hidden"></div>
+
+            <hr class="sep">
+
+            <div class="field">
+              <label for="algo-select">Algoritma Pencarian</label>
+              <select id="algo-select">
+                <option value="astar">A* (A-Star): f(n) = g(n) + h(n)</option>
+                <option value="dijkstra">Dijkstra: f(n) = g(n)</option>
+                <option value="greedy">Greedy Best-First Search: f(n) = h(n)</option>
+                <option value="bfs">Breadth-First Search (BFS)</option>
+              </select>
+            </div>
+
+            <div class="field" id="heuristic-wrap">
+              <label for="heuristic-select">Fungsi Heuristik h(n)</label>
+              <select id="heuristic-select">
+                <option value="manhattan">Manhattan (L1)</option>
+                <option value="euclidean">Euclidean (L2)</option>
+                <option value="octile">Octile (8-Arah)</option>
+              </select>
+            </div>
+
+            <label class="check-row">
+              <input type="checkbox" id="diag-toggle">
+              <span>Izinkan gerak diagonal (8-arah, tanpa potong sudut)</span>
+            </label>
+
+            <div id="admissibility-note" class="notice is-ok">
+              Heuristik Manhattan bersifat admissible pada gerak 4-arah.
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Hasil Pencarian</h2>
+
+            <div id="result-empty" class="empty-box">
+              Tekan <strong>Jalankan</strong> untuk melihat rute, biaya medan, dan jejak simpul.
+            </div>
+            <div id="result-loading" class="empty-box is-hidden">
+              Sedang menghitung rute di server...
+            </div>
+            <div id="result-error" class="alert is-error is-hidden"></div>
+
+            <div id="result-body" class="is-hidden">
+              <div class="res-head">
+                <span class="pill" id="res-badge">-</span>
+                <span class="muted" id="res-algo">-</span>
+              </div>
+
+              <div class="metrics-grid">
+                <div class="metric-box">
+                  <span>Total Biaya</span>
+                  <strong id="res-cost">-</strong>
+                </div>
+                <div class="metric-box">
+                  <span>Langkah</span>
+                  <strong id="res-steps">-</strong>
+                </div>
+                <div class="metric-box">
+                  <span>Simpul Dieksplorasi</span>
+                  <strong id="res-expanded">-</strong>
+                </div>
+                <div class="metric-box">
+                  <span>Waktu</span>
+                  <strong id="res-runtime">-</strong>
+                </div>
+              </div>
+
+              <div class="explain-box">
+                <h3>Penjelasan Hasil</h3>
+                <p id="res-explanation"></p>
+                <h3>Keterbatasan Metode</h3>
+                <p id="res-limitation"></p>
+              </div>
+
+              <details open class="trace-box">
+                <summary>Jejak Langkah Inferensi</summary>
+                <div class="table-wrap">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Simpul</th>
+                        <th>g</th>
+                        <th>h</th>
+                        <th>f</th>
+                        <th>Catatan</th>
+                      </tr>
+                    </thead>
+                    <tbody id="trace-tbody"></tbody>
+                  </table>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PERBANDINGAN -->
+    <section id="panel-compare" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Perbandingan Empat Algoritma &amp; Variasi Heuristik</h2>
+            <p class="muted">Menguji A*, Dijkstra, Greedy BFS, dan BFS pada peta aktif secara bersamaan.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-run-compare">Jalankan Perbandingan</button>
+        </div>
+
+        <div id="compare-empty" class="empty-box">
+          Klik <strong>Jalankan Perbandingan</strong> untuk melihat tabel evaluasi dan grafik batang.
+        </div>
+        <div id="compare-loading" class="empty-box is-hidden">
+          Menjalankan perbandingan algoritma dan heuristik...
+        </div>
+        <div id="compare-error" class="alert is-error is-hidden"></div>
+
+        <div id="compare-body" class="is-hidden">
+          <div id="compare-summary" class="notice is-info"></div>
+
+          <h3>Tabel Evaluasi Algoritma Pencarian</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Algoritma</th>
+                  <th>Heuristik</th>
+                  <th>Status</th>
+                  <th>Langkah</th>
+                  <th>Total Biaya</th>
+                  <th>Simpul</th>
+                  <th>Peak Frontier</th>
+                  <th>Waktu (ms)</th>
+                  <th>Optimalitas</th>
+                </tr>
+              </thead>
+              <tbody id="compare-algo-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="bars-grid">
+            <div class="bar-card">
+              <h3>Simpul Dieksplorasi</h3>
+              <p class="muted">Lebih kecil berarti pencarian lebih terarah.</p>
+              <div id="bars-expanded" class="bar-list"></div>
+            </div>
+            <div class="bar-card">
+              <h3>Total Biaya Medan</h3>
+              <p class="muted">Lebih kecil berarti rute lebih hemat biaya energi.</p>
+              <div id="bars-cost" class="bar-list"></div>
+            </div>
+          </div>
+
+          <h3>Perbandingan Tiga Heuristik pada A*</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Heuristik</th>
+                  <th>Admisibilitas</th>
+                  <th>Status</th>
+                  <th>Langkah</th>
+                  <th>Total Biaya</th>
+                  <th>Simpul</th>
+                  <th>Waktu (ms)</th>
+                  <th>Optimalitas</th>
+                </tr>
+              </thead>
+              <tbody id="compare-heur-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PANDUAN -->
+    <section id="panel-guide" class="tab-panel">
+      <div class="guide-grid">
+        <div class="card">
+          <h2>Tentang Studi Kasus</h2>
+          <p class="muted">
+            Aplikasi ini mensimulasikan perencanaan rute robot pengangkut otomatis (<em>Automated Guided Vehicle</em>) di gudang logistik berbasis grid 2D. Setiap petak memiliki jenis medan dan bobot lintasan berbeda sehingga robot harus mencari jalur terbaik dari titik Start (S) ke Goal (G).
+          </p>
+
+          <h3>Cara Penggunaan</h3>
+          <ol class="guide-list">
+            <li>Pilih salah satu skenario uji (TC-01 s.d. TC-06) atau edit langsung sel grid dengan kuas yang tersedia.</li>
+            <li>Pilih algoritma pencarian, fungsi heuristik, serta mode gerak 4-arah atau 8-arah.</li>
+            <li>Klik <strong>Jalankan</strong> untuk melihat animasi ekspansi simpul, inspeksi nilai <code>g(n)</code>, <code>h(n)</code>, <code>f(n)</code>, dan jejak inferensi.</li>
+            <li>Buka tab <strong>Perbandingan</strong> untuk membandingkan kinerja keempat algoritma dan ketiga heuristik pada peta aktif.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <h2>Model Medan &amp; Ringkasan Rumus</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Medan</th>
+                  <th>Bobot</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>Lorong Normal</td><td class="mono">1.0</td><td>Jalur bebas hambatan untuk pergerakan standar.</td></tr>
+                <tr><td>Zona Padat</td><td class="mono">3.0</td><td>Area lalu lintas forklift padat atau lantai licin.</td></tr>
+                <tr><td>Bongkar Muat</td><td class="mono">5.0</td><td>Area antrean palet dengan biaya energi tertinggi.</td></tr>
+                <tr><td>Rak / Dinding</td><td class="mono">Terblokir</td><td>Hambatan permanen yang tidak dapat dilewati.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Ringkasan Algoritma &amp; Heuristik</h3>
+          <ul class="guide-list">
+            <li><strong>A*:</strong> mengevaluasi <code>f(n) = g(n) + h(n)</code>, optimal bila heuristik admissible.</li>
+            <li><strong>Dijkstra:</strong> memakai biaya kumulatif <code>g(n)</code> tanpa heuristik (<code>h(n) = 0</code>).</li>
+            <li><strong>Greedy BFS:</strong> hanya memprioritaskan <code>h(n)</code> menuju Goal, cepat tetapi rentan sub-optimal.</li>
+            <li><strong>BFS:</strong> ekspansi FIFO berdasarkan jumlah petak langkah tanpa membaca bobot medan.</li>
+            <li><strong>Heuristik:</strong> Manhattan <code>|dr| + |dc|</code>, Euclidean <code>sqrt(dr^2 + dc^2)</code>, Octile <code>(dr + dc) + (sqrt(2) - 2)*min(dr, dc)</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      Proyek UAS Kecerdasan Buatan - Kategori B: Intelligent Search | Universitas Pamulang
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
