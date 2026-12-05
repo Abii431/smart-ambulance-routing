@@ -1,1 +1,1 @@
-# Tidak ada dependensi eksternal. Cukup Python 3.9+ (Tkinter bawaan Python).
+# Tidak memerlukan pustaka eksternal. Cukup Python 3.10+ (Tkinter bawaan Python).

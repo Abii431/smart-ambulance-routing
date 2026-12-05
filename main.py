@@ -1,58 +1,51 @@
-"""Titik masuk aplikasi Simulasi Rute Evakuasi Gempa (GUI Tkinter atau CLI)."""
+"""Titik masuk Navigator Robot Gudang Logistik (GUI Tkinter atau mode uji CLI)."""
 
 from __future__ import annotations
 
 import argparse
 
-from algorithms import run_algorithm
-from evaluator import compare_all, conclusion, explain, format_table
-from grid import DEFAULT_START, Grid, GridError
+from pathfinder import WarehouseGrid, compare_algorithms, load_scenarios
 
 
-def run_cli(args: argparse.Namespace) -> None:
-    grid = Grid.default()
-    try:
-        start = grid.validate_start((args.row, args.col))
-    except GridError as exc:
-        raise SystemExit(f"Kesalahan masukan: {exc}")
+def run_cli_benchmark() -> None:
+    """Menampilkan ringkasan perbandingan 4 algoritma pada seluruh skenario uji."""
+    scenarios = load_scenarios()
+    header = f"{'Skenario':<38} | {'Mode':<6} | {'A* (B/S)':<12} | {'Dijkstra (B/S)':<14} | {'Greedy (B/S)':<13} | {'BFS (B/S)':<12}"
+    print(header)
+    print("-" * len(header))
 
-    if args.quake:
-        hit = grid.random_quake(args.quake, seed=args.seed, protect=start)
-        print(f"Gempa: {len(hit)} sel runtuh -> {sorted(hit)}\n")
+    for sc in scenarios:
+        diag = sc["id"] == "tc04_diagonal_hub"
+        heur = "octile" if diag else "manhattan"
+        grid = WarehouseGrid(sc["rows"], sc["cols"], sc["cells"], tuple(sc["start"]), tuple(sc["goal"]))
+        cmp = compare_algorithms(grid, heuristic=heur, allow_diagonal=diag)
+        by_algo = {row["algorithm"]: row for row in cmp["algorithms"]}
 
-    print("Denah gedung (S = titik awal, E = pintu keluar):")
-    for r, line in enumerate(grid.to_layout()):
-        print("  " + "".join("S" if (r, c) == start else ch for c, ch in enumerate(line)))
-    print()
+        def fmt(k: str) -> str:
+            r = by_algo[k]
+            cost = f"{r['total_cost']:.1f}" if r["total_cost"] is not None else "N/A"
+            return f"{cost}/{r['expanded_count']}"
 
-    results = compare_all(grid, start)
-    print(format_table(results))
-    print()
-    print(conclusion(results))
-    print()
-    print(explain(grid, run_algorithm(grid, start, "A*", "manhattan")))
+        mode = "8-arah" if diag else "4-arah"
+        print(f"{sc['name'][:38]:<38} | {mode:<6} | {fmt('astar'):<12} | {fmt('dijkstra'):<14} | {fmt('greedy'):<13} | {fmt('bfs'):<12}")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Simulasi rute evakuasi gempa (Intelligent Search)")
-    parser.add_argument("--cli", action="store_true", help="Jalankan mode teks tanpa GUI")
-    parser.add_argument("--row", type=int, default=DEFAULT_START[0], help="Baris titik awal")
-    parser.add_argument("--col", type=int, default=DEFAULT_START[1], help="Kolom titik awal")
-    parser.add_argument("--quake", type=int, default=0, help="Jumlah reruntuhan acak (mode CLI)")
-    parser.add_argument("--seed", type=int, default=None, help="Seed acak untuk reproduksibilitas")
+    parser = argparse.ArgumentParser(description="Navigator Robot Gudang Logistik (AGV) - Intelligent Search")
+    parser.add_argument("--uji", action="store_true", help="Tampilkan ringkasan perbandingan skenario di terminal")
     args = parser.parse_args()
 
-    if args.cli:
-        run_cli(args)
+    if args.uji:
+        run_cli_benchmark()
         return
 
     try:
-        from gui import run
+        from app_gui import run
     except ImportError as exc:
         raise SystemExit(
             f"Tkinter tidak tersedia ({exc}).\n"
-            "Linux: sudo apt install python3-tk | Windows/macOS: pasang Python resmi dari python.org.\n"
-            "Atau gunakan mode teks: python main.py --cli"
+            "Linux: sudo apt install python3-tk | Windows/macOS: gunakan Python resmi dari python.org.\n"
+            "Atau jalankan ringkasan terminal: python main.py --uji"
         )
     run()
 
